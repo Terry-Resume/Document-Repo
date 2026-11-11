@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import defaultDocs from "../data/docs.json";
 import defaultTaxonomy from "../data/taxonomy.json";
+import { codeFor, colorFor, fileName, hubUrl, ownerName, ownerOptions, safeHref, seedDocs, slug, timeAgo } from "./lib.js";
 
 const STATUSES = ["Draft", "In review", "Approved", "Archived"];
 const STATUS_COLORS = {
@@ -16,7 +17,7 @@ const KINDS = {
 };
 const PREF_KEY = "document-hub-react-prefs";
 const DATA_KEY = "document-hub-react-data";
-const escapeText = (value) => String(value ?? "");
+const seeded = () => seedDocs(defaultDocs);
 
 function readStoredData() {
   try {
@@ -26,9 +27,9 @@ function readStoredData() {
       if (Array.isArray(parsed.docs) && parsed.tax?.games) return parsed;
     }
   } catch {
-    return { docs: defaultDocs.map((doc) => ({ ...doc, _id: doc.id })), tax: defaultTaxonomy };
+    return { docs: seeded(), tax: defaultTaxonomy };
   }
-  return { docs: defaultDocs.map((doc) => ({ ...doc, _id: doc.id })), tax: defaultTaxonomy };
+  return { docs: seeded(), tax: defaultTaxonomy };
 }
 
 function readPrefs() {
@@ -39,55 +40,10 @@ function readPrefs() {
   }
 }
 
-function codeFor(tax, kind, value) {
-  return tax[kind]?.find((entry) => entry.name === value)?.code || "XX";
-}
 
-function colorFor(tax, kind, value) {
-  const entry = tax[kind]?.find((item) => item.name === value);
-  return `var(--c${entry ? entry.c % 8 : 7})`;
-}
 
-function slug(value) {
-  return (
-    String(value || "")
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/&/g, " and ")
-      .replace(/[^A-Za-z0-9\s-]/g, " ")
-      .split(/[\s-]+/)
-      .filter(Boolean)
-      .map((word) => word[0].toUpperCase() + word.slice(1))
-      .join("-")
-      .slice(0, 48)
-      .replace(/-+$/, "") || "Untitled"
-  );
-}
 
-function fileName(doc, tax) {
-  const version = String(Math.max(1, Number.parseInt(doc.version, 10) || 1)).padStart(2, "0");
-  return [
-    codeFor(tax, "games", doc.game),
-    codeFor(tax, "departments", doc.department),
-    codeFor(tax, "categories", doc.category),
-    slug(doc.shortName || doc.title),
-    `v${version}`,
-  ].join("_");
-}
 
-function timeAgo(timestamp) {
-  if (!timestamp) return "—";
-  const seconds = (Date.now() - timestamp) / 1000;
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: seconds / 86400 > 300 ? "numeric" : undefined,
-  });
-}
 
 function Status({ value }) {
   const status = value || "Draft";
@@ -111,7 +67,7 @@ function Chip({ tax, kind, value }) {
 }
 
 function Owner({ id }) {
-  return id ? <span className="owner">{id}</span> : <span className="owner none">Unassigned</span>;
+  return id ? <span className="owner" title={id}>{ownerName(id)}</span> : <span className="owner none">Unassigned</span>;
 }
 
 function getGroups(list, key) {
@@ -206,6 +162,7 @@ function App() {
         doc.summary,
         ...(doc.tags || []),
         doc.ownerId,
+        ownerName(doc.ownerId),
       ]
         .join(" ")
         .toLowerCase();
@@ -514,7 +471,10 @@ function App() {
             <button onClick={() => setDrawer({ type: "guide" })}><span className="ico">▧</span><span className="lbl">Naming guide</span></button>
             <button onClick={() => setDrawer({ type: "manage" })}><span className="ico">⚙</span><span className="lbl">Manage titles &amp; categories</span></button>
           </div>
-          <div className="side-foot">{storageError ? "Storage issue" : "Saved in this browser"}</div>
+          <div className="side-foot">
+            <a className="suite-link" href={hubUrl()}>← Kato.8 Central Command</a>
+            <div>{storageError ? "Storage issue" : "Saved in this browser"}</div>
+          </div>
         </aside>
 
         <main className="main">
@@ -774,7 +734,7 @@ function FragmentGroup({ entry, group, collapsed, onToggle, tax, onOpen }) {
           <td>{doc.category}</td><td><Status value={doc.status} /></td><td><Owner id={doc.ownerId} /></td>
           <td className="ver mono">v{String(doc.version || 1).padStart(2, "0")}</td>
           <td className="upd">{timeAgo(doc.updatedAt)}</td>
-          <td>{doc.link ? <a className="linkicon on" href={doc.link} target="_blank" rel="noopener noreferrer" title="Open file" onClick={(event) => event.stopPropagation()}>↗</a> : <span className="linkicon" title="No link yet">↗</span>}</td>
+          <td>{safeHref(doc.link) ? <a className="linkicon on" href={safeHref(doc.link)} target="_blank" rel="noopener noreferrer" title="Open file" onClick={(event) => event.stopPropagation()}>↗</a> : <span className="linkicon" title="No link yet">↗</span>}</td>
         </tr>
       ))}
     </>
@@ -875,7 +835,8 @@ function DocumentForm({ doc, isNew, tax, onClose, onSave, onDelete, onGuide, onT
           <label htmlFor="f-status">Status</label>
           <div><select id="f-status" value={form.status || "Draft"} onChange={(event) => update("status", event.target.value)}>{STATUSES.map((item) => <option key={item}>{item}</option>)}</select></div>
           <label htmlFor="f-owner">Owner</label>
-          <input id="f-owner" placeholder="Owner ID (optional)" value={form.ownerId || ""} onChange={(event) => update("ownerId", event.target.value || null)} />
+          <input id="f-owner" list="owner-options" placeholder="Pick a teammate (optional)" value={form.ownerId || ""} onChange={(event) => update("ownerId", event.target.value || null)} />
+          <datalist id="owner-options">{ownerOptions().map((person) => <option key={person.id} value={person.id}>{person.name} — {person.role}</option>)}</datalist>
           <label htmlFor="f-link">File link</label>
           <input id="f-link" type="url" placeholder="Google Drive, Figma, Notion URL…" value={form.link || ""} onChange={(event) => update("link", event.target.value)} />
           <label htmlFor="f-tags">Tags</label>
@@ -887,7 +848,7 @@ function DocumentForm({ doc, isNew, tax, onClose, onSave, onDelete, onGuide, onT
         {!isNew && doc.updatedAt && <span className="hint">Last updated {new Date(doc.updatedAt).toLocaleString()}</span>}
         <span className="err" role="alert">{error}</span>
         <div className="dfoot">
-          {form.link && <a className="btn" href={form.link} target="_blank" rel="noopener noreferrer">↗ Open file</a>}
+          {safeHref(form.link) && <a className="btn" href={safeHref(form.link)} target="_blank" rel="noopener noreferrer">↗ Open file</a>}
           <span className="sp" />
           {!isNew && <button className="btn ghost danger" type="button" onClick={() => window.confirm(`Delete “${doc.title}”?`) && onDelete(doc)}>Delete</button>}
           <button className="btn primary" type="submit">{isNew ? "Add document" : "Save changes"}</button>
