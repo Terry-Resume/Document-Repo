@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { STUDIO, TEAM } from '@kato8/core'
-import { codeFor, fileName, ownerName, ownerOptions, safeHref, seedDocs, slug, timeAgo } from '../src/lib.js'
+import { read } from '../studio/index.js'
+import { codeFor, fileName, ownerName, ownerOptions, safeHref, slug, timeAgo } from '../src/lib.js'
 
-const docs = JSON.parse(readFileSync(new URL('../data/docs.json', import.meta.url), 'utf8'))
-const tax = JSON.parse(readFileSync(new URL('../data/taxonomy.json', import.meta.url), 'utf8'))
+const tax = {
+  games: [{ name: 'Ember Coast', code: 'EC' }],
+  departments: [{ name: 'Design', code: 'DSGN' }],
+  categories: [{ name: 'Reference', code: 'REF' }],
+}
 
 test('slug builds a Title-Case, ASCII, 48-character-or-less file fragment', () => {
   assert.equal(slug('boss arena layout notes'), 'Boss-Arena-Layout-Notes')
@@ -17,11 +19,11 @@ test('slug builds a Title-Case, ASCII, 48-character-or-less file fragment', () =
 })
 
 test('fileName is GAME_DEPT_TYPE_Name_vNN, with the version clamped to at least 01', () => {
-  const doc = { game: 'Last Light', department: 'Design', category: 'Reference', title: 'Game Design Document', shortName: 'GDD', version: 5 }
-  assert.equal(fileName(doc, tax), 'LL_DSGN_REF_GDD_v05')
-  assert.equal(fileName({ ...doc, version: 0 }, tax), 'LL_DSGN_REF_GDD_v01')
-  assert.equal(fileName({ ...doc, version: 'x' }, tax), 'LL_DSGN_REF_GDD_v01')
-  assert.equal(fileName({ ...doc, shortName: '' }, tax), 'LL_DSGN_REF_Game-Design-Document_v05')
+  const doc = { game: 'Ember Coast', department: 'Design', category: 'Reference', title: 'Game Design Document', shortName: 'GDD', version: 5 }
+  assert.equal(fileName(doc, tax), 'EC_DSGN_REF_GDD_v05')
+  assert.equal(fileName({ ...doc, version: 0 }, tax), 'EC_DSGN_REF_GDD_v01')
+  assert.equal(fileName({ ...doc, version: 'x' }, tax), 'EC_DSGN_REF_GDD_v01')
+  assert.equal(fileName({ ...doc, shortName: '' }, tax), 'EC_DSGN_REF_Game-Design-Document_v05')
   assert.equal(codeFor(tax, 'games', 'No Such Game'), 'XX')
 })
 
@@ -43,41 +45,9 @@ test('safeHref allows only http and https', () => {
 })
 
 test('owners resolve to roster names; unknown ids are shown as typed; the list covers the roster', () => {
-  assert.equal(ownerName('ceo'), 'Terry Teng')
+  assert.equal(ownerName('ceo'), 'Maren Sato')
   assert.equal(ownerName('des-001'), 'Idris Calloway')
   assert.equal(ownerName('someone-new'), 'someone-new')
   assert.equal(ownerName(null), '')
-  assert.equal(ownerOptions().length, TEAM.length)
-})
-
-test('seedDocs turns ages into timestamps relative to now', () => {
-  const now = Date.UTC(2026, 10, 11)
-  const [first] = seedDocs([{ id: 'a', title: 'T', createdDaysAgo: 10, updatedDaysAgo: 2 }], now)
-  assert.equal(first.createdAt, now - 10 * 864e5)
-  assert.equal(first.updatedAt, now - 2 * 864e5)
-  assert.equal(first._id, 'a')
-  assert.ok(!('createdDaysAgo' in first) && !('updatedDaysAgo' in first))
-})
-
-test('the seed library is internally consistent and uses the suite roster and projects', () => {
-  const names = key => new Set(tax[key].map(e => e.name))
-  assert.deepEqual(tax.games.map(g => g.name), ['Studio', ...STUDIO.projects], 'titles come from the studio definition')
-  for (const key of ['games', 'departments', 'categories']) {
-    assert.equal(new Set(tax[key].map(e => e.code)).size, tax[key].length, `${key} codes are unique`)
-  }
-  const ids = new Set(), files = new Set(), roster = new Set(TEAM.map(m => m.id))
-  for (const d of docs) {
-    assert.ok(!ids.has(d.id), `${d.id} is unique`); ids.add(d.id)
-    assert.ok(names('games').has(d.game), `${d.id} game`)
-    assert.ok(names('departments').has(d.department), `${d.id} department`)
-    assert.ok(names('categories').has(d.category), `${d.id} category`)
-    assert.ok(['Draft', 'In review', 'Approved', 'Archived'].includes(d.status), `${d.id} status`)
-    assert.ok(roster.has(d.ownerId), `${d.id} owner ${d.ownerId} is on the roster`)
-    assert.equal(d.link, '', 'seed documents carry no links')
-    const f = fileName(d, tax)
-    assert.ok(!files.has(f), `${f} is unique`); files.add(f)
-    assert.ok(d.updatedDaysAgo <= d.createdDaysAgo, `${d.id} was not updated before it was created`)
-  }
-  assert.equal(docs.filter(d => d.status === 'Archived').length, 1)
-  assert.ok(docs.some(d => d.pinned))
+  assert.equal(ownerOptions().length, read('people').filter(p => p.status !== 'former').length)
 })

@@ -1,8 +1,6 @@
 // Pure helpers for the Document Hub: file naming, colours, relative time, owners and seed data.
 // Kept out of App.jsx so they can be tested without a browser.
-import { TEAM, toolUrl } from "@kato8/core";
-
-const DAY = 864e5;
+import { TEAM, read } from "../studio/index.js";
 
 export function codeFor(tax, kind, value) {
   return tax[kind]?.find((entry) => entry.name === value)?.code || "XX";
@@ -61,19 +59,6 @@ export function safeHref(value) {
 }
 
 // Owners are suite roster ids (the same ids HR and the hub use). An id that is not on the roster is shown as typed.
-const roster = new Map(TEAM.map((member) => [member.id, member]));
-export const ownerName = (id) => (id ? roster.get(id)?.name ?? String(id) : "");
-export const ownerOptions = () => TEAM.map(({ id, name, role }) => ({ id, name, role }));
-
-/** Where the "Central Command" link points. Override with VITE_KATO8_URL_HUB. */
-export const hubUrl = () => toolUrl("hub", (name) => import.meta.env?.[name]);
-
-/** Seed documents store ages in days so the library always looks current. */
-export function seedDocs(docs, now = Date.now()) {
-  return docs.map(({ createdDaysAgo = 30, updatedDaysAgo = 7, ...doc }) => ({
-    ...doc,
-    _id: doc.id,
-    createdAt: now - createdDaysAgo * DAY,
-    updatedAt: now - updatedDaysAgo * DAY,
-  }));
-}
+const roster = () => (typeof window === "undefined" ? TEAM : read("people"));
+export const ownerName = (id) => (id ? roster().find((member) => member.id === id)?.name ?? String(id) : "");
+export const ownerOptions = () => roster().filter((member) => member.status !== "former").map(({ id, name, role }) => ({ id, name, role }));

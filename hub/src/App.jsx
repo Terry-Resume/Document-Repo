@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import defaultDocs from "../data/docs.json";
-import defaultTaxonomy from "../data/taxonomy.json";
-import { codeFor, colorFor, fileName, hubUrl, ownerName, ownerOptions, safeHref, seedDocs, slug, timeAgo } from "./lib.js";
+import { useCollection } from "../studio/react.jsx";
+import { codeFor, colorFor, fileName, ownerName, ownerOptions, safeHref, slug, timeAgo } from "./lib.js";
 
 const STATUSES = ["Draft", "In review", "Approved", "Archived"];
 const STATUS_COLORS = {
@@ -16,22 +15,6 @@ const KINDS = {
   categories: { field: "category", label: "Document types", singular: "document type" },
 };
 const PREF_KEY = "document-hub-react-prefs";
-const DATA_KEY = "document-hub-react-data";
-const seeded = () => seedDocs(defaultDocs);
-
-function readStoredData() {
-  try {
-    const stored = localStorage.getItem(DATA_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed.docs) && parsed.tax?.games) return parsed;
-    }
-  } catch {
-    return { docs: seeded(), tax: defaultTaxonomy };
-  }
-  return { docs: seeded(), tax: defaultTaxonomy };
-}
-
 function readPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
@@ -83,10 +66,11 @@ function getGroups(list, key) {
 }
 
 function App() {
-  const initial = useMemo(readStoredData, []);
   const prefs = useMemo(readPrefs, []);
-  const [docs, setDocs] = useState(initial.docs);
-  const [tax, setTax] = useState(initial.tax);
+  // Documents are shared: Calendar shows the same library and People files signed agreements here.
+  const [{ docs, tax }, saveLibrary] = useCollection("documents");
+  const setDocs = (fn, note) => saveLibrary((library) => ({ ...library, docs: fn(library.docs) }), note);
+  const setTax = (next, note) => saveLibrary((library) => ({ ...library, tax: typeof next === "function" ? next(library.tax) : next }), note);
   const [scope, setScope] = useState({ type: "home" });
   const [view, setView] = useState(["table", "board", "gallery"].includes(prefs.view) ? prefs.view : "table");
   const [group, setGroup] = useState(prefs.group || "department");
@@ -98,16 +82,6 @@ function App() {
   const [drawer, setDrawer] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [storageError, setStorageError] = useState("");
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DATA_KEY, JSON.stringify({ docs, tax }));
-      setStorageError("");
-    } catch (error) {
-      setStorageError(`Changes could not be saved in this browser: ${error.message}`);
-    }
-  }, [docs, tax]);
 
   useEffect(() => {
     try {
@@ -354,7 +328,7 @@ function App() {
     docs.filter((doc) => doc.category === category && doc.status !== "Archived").length;
   const gameDepartments = tax.departments;
   const heading = (() => {
-    if (scope.type === "home") return "Document Hub";
+    if (scope.type === "home") return "Documents";
     if (scope.type === "all") return "All documents";
     if (scope.type === "pinned") return "Pinned";
     if (scope.type === "category") return scope.value;
@@ -373,7 +347,7 @@ function App() {
           <div className="brand">
             <span className="mark mark-text" aria-hidden="true">DH</span>
             <div>
-              <b>Document Hub</b>
+              <b>Documents</b>
               <span>Project document library</span>
             </div>
           </div>
@@ -471,10 +445,7 @@ function App() {
             <button onClick={() => setDrawer({ type: "guide" })}><span className="ico">▧</span><span className="lbl">Naming guide</span></button>
             <button onClick={() => setDrawer({ type: "manage" })}><span className="ico">⚙</span><span className="lbl">Manage titles &amp; categories</span></button>
           </div>
-          <div className="side-foot">
-            <a className="suite-link" href={hubUrl()}>← Kato.8 Central Command</a>
-            <div>{storageError ? "Storage issue" : "Saved in this browser"}</div>
-          </div>
+          <div className="side-foot">Saved in this browser</div>
         </aside>
 
         <main className="main">
@@ -541,7 +512,6 @@ function App() {
               </label>
             </div>
           )}
-          {storageError && <div className="storage-warning" role="alert">{storageError}</div>}
           <section className="canvas" id="canvas" aria-live="polite">
             {scope.type === "home" ? (
               <Home
