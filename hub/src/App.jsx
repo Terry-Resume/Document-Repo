@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import defaultDocs from "../data/docs.json";
-import defaultTaxonomy from "../data/taxonomy.json";
+import { useCollection } from "../studio/react.jsx";
+import { codeFor, colorFor, fileName, ownerName, ownerOptions, safeHref, slug, timeAgo } from "./lib.js";
 
 const STATUSES = ["Draft", "In review", "Approved", "Archived"];
 const STATUS_COLORS = {
@@ -15,22 +15,6 @@ const KINDS = {
   categories: { field: "category", label: "Document types", singular: "document type" },
 };
 const PREF_KEY = "document-hub-react-prefs";
-const DATA_KEY = "document-hub-react-data";
-const escapeText = (value) => String(value ?? "");
-
-function readStoredData() {
-  try {
-    const stored = localStorage.getItem(DATA_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed.docs) && parsed.tax?.games) return parsed;
-    }
-  } catch {
-    return { docs: defaultDocs.map((doc) => ({ ...doc, _id: doc.id })), tax: defaultTaxonomy };
-  }
-  return { docs: defaultDocs.map((doc) => ({ ...doc, _id: doc.id })), tax: defaultTaxonomy };
-}
-
 function readPrefs() {
   try {
     return JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
@@ -39,55 +23,10 @@ function readPrefs() {
   }
 }
 
-function codeFor(tax, kind, value) {
-  return tax[kind]?.find((entry) => entry.name === value)?.code || "XX";
-}
 
-function colorFor(tax, kind, value) {
-  const entry = tax[kind]?.find((item) => item.name === value);
-  return `var(--c${entry ? entry.c % 8 : 7})`;
-}
 
-function slug(value) {
-  return (
-    String(value || "")
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/&/g, " and ")
-      .replace(/[^A-Za-z0-9\s-]/g, " ")
-      .split(/[\s-]+/)
-      .filter(Boolean)
-      .map((word) => word[0].toUpperCase() + word.slice(1))
-      .join("-")
-      .slice(0, 48)
-      .replace(/-+$/, "") || "Untitled"
-  );
-}
 
-function fileName(doc, tax) {
-  const version = String(Math.max(1, Number.parseInt(doc.version, 10) || 1)).padStart(2, "0");
-  return [
-    codeFor(tax, "games", doc.game),
-    codeFor(tax, "departments", doc.department),
-    codeFor(tax, "categories", doc.category),
-    slug(doc.shortName || doc.title),
-    `v${version}`,
-  ].join("_");
-}
 
-function timeAgo(timestamp) {
-  if (!timestamp) return "—";
-  const seconds = (Date.now() - timestamp) / 1000;
-  if (seconds < 60) return "just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: seconds / 86400 > 300 ? "numeric" : undefined,
-  });
-}
 
 function Status({ value }) {
   const status = value || "Draft";
@@ -111,7 +50,7 @@ function Chip({ tax, kind, value }) {
 }
 
 function Owner({ id }) {
-  return id ? <span className="owner">{id}</span> : <span className="owner none">Unassigned</span>;
+  return id ? <span className="owner" title={id}>{ownerName(id)}</span> : <span className="owner none">Unassigned</span>;
 }
 
 function getGroups(list, key) {
@@ -127,10 +66,11 @@ function getGroups(list, key) {
 }
 
 function App() {
-  const initial = useMemo(readStoredData, []);
   const prefs = useMemo(readPrefs, []);
-  const [docs, setDocs] = useState(initial.docs);
-  const [tax, setTax] = useState(initial.tax);
+  // Documents are shared: Calendar shows the same library and People files signed agreements here.
+  const [{ docs, tax }, saveLibrary] = useCollection("documents");
+  const setDocs = (fn, note) => saveLibrary((library) => ({ ...library, docs: fn(library.docs) }), note);
+  const setTax = (next, note) => saveLibrary((library) => ({ ...library, tax: typeof next === "function" ? next(library.tax) : next }), note);
   const [scope, setScope] = useState({ type: "home" });
   const [view, setView] = useState(["table", "board", "gallery"].includes(prefs.view) ? prefs.view : "table");
   const [group, setGroup] = useState(prefs.group || "department");
@@ -142,16 +82,6 @@ function App() {
   const [drawer, setDrawer] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
-  const [storageError, setStorageError] = useState("");
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DATA_KEY, JSON.stringify({ docs, tax }));
-      setStorageError("");
-    } catch (error) {
-      setStorageError(`Changes could not be saved in this browser: ${error.message}`);
-    }
-  }, [docs, tax]);
 
   useEffect(() => {
     try {
@@ -206,6 +136,7 @@ function App() {
         doc.summary,
         ...(doc.tags || []),
         doc.ownerId,
+        ownerName(doc.ownerId),
       ]
         .join(" ")
         .toLowerCase();
@@ -397,7 +328,7 @@ function App() {
     docs.filter((doc) => doc.category === category && doc.status !== "Archived").length;
   const gameDepartments = tax.departments;
   const heading = (() => {
-    if (scope.type === "home") return "Document Hub";
+    if (scope.type === "home") return "Documents";
     if (scope.type === "all") return "All documents";
     if (scope.type === "pinned") return "Pinned";
     if (scope.type === "category") return scope.value;
@@ -416,7 +347,7 @@ function App() {
           <div className="brand">
             <span className="mark mark-text" aria-hidden="true">DH</span>
             <div>
-              <b>Document Hub</b>
+              <b>Documents</b>
               <span>Project document library</span>
             </div>
           </div>
@@ -514,7 +445,7 @@ function App() {
             <button onClick={() => setDrawer({ type: "guide" })}><span className="ico">▧</span><span className="lbl">Naming guide</span></button>
             <button onClick={() => setDrawer({ type: "manage" })}><span className="ico">⚙</span><span className="lbl">Manage titles &amp; categories</span></button>
           </div>
-          <div className="side-foot">{storageError ? "Storage issue" : "Saved in this browser"}</div>
+          <div className="side-foot">Saved in this browser</div>
         </aside>
 
         <main className="main">
@@ -581,7 +512,6 @@ function App() {
               </label>
             </div>
           )}
-          {storageError && <div className="storage-warning" role="alert">{storageError}</div>}
           <section className="canvas" id="canvas" aria-live="polite">
             {scope.type === "home" ? (
               <Home
@@ -774,7 +704,7 @@ function FragmentGroup({ entry, group, collapsed, onToggle, tax, onOpen }) {
           <td>{doc.category}</td><td><Status value={doc.status} /></td><td><Owner id={doc.ownerId} /></td>
           <td className="ver mono">v{String(doc.version || 1).padStart(2, "0")}</td>
           <td className="upd">{timeAgo(doc.updatedAt)}</td>
-          <td>{doc.link ? <a className="linkicon on" href={doc.link} target="_blank" rel="noopener noreferrer" title="Open file" onClick={(event) => event.stopPropagation()}>↗</a> : <span className="linkicon" title="No link yet">↗</span>}</td>
+          <td>{safeHref(doc.link) ? <a className="linkicon on" href={safeHref(doc.link)} target="_blank" rel="noopener noreferrer" title="Open file" onClick={(event) => event.stopPropagation()}>↗</a> : <span className="linkicon" title="No link yet">↗</span>}</td>
         </tr>
       ))}
     </>
@@ -875,7 +805,8 @@ function DocumentForm({ doc, isNew, tax, onClose, onSave, onDelete, onGuide, onT
           <label htmlFor="f-status">Status</label>
           <div><select id="f-status" value={form.status || "Draft"} onChange={(event) => update("status", event.target.value)}>{STATUSES.map((item) => <option key={item}>{item}</option>)}</select></div>
           <label htmlFor="f-owner">Owner</label>
-          <input id="f-owner" placeholder="Owner ID (optional)" value={form.ownerId || ""} onChange={(event) => update("ownerId", event.target.value || null)} />
+          <input id="f-owner" list="owner-options" placeholder="Pick a teammate (optional)" value={form.ownerId || ""} onChange={(event) => update("ownerId", event.target.value || null)} />
+          <datalist id="owner-options">{ownerOptions().map((person) => <option key={person.id} value={person.id}>{person.name} — {person.role}</option>)}</datalist>
           <label htmlFor="f-link">File link</label>
           <input id="f-link" type="url" placeholder="Google Drive, Figma, Notion URL…" value={form.link || ""} onChange={(event) => update("link", event.target.value)} />
           <label htmlFor="f-tags">Tags</label>
@@ -887,7 +818,7 @@ function DocumentForm({ doc, isNew, tax, onClose, onSave, onDelete, onGuide, onT
         {!isNew && doc.updatedAt && <span className="hint">Last updated {new Date(doc.updatedAt).toLocaleString()}</span>}
         <span className="err" role="alert">{error}</span>
         <div className="dfoot">
-          {form.link && <a className="btn" href={form.link} target="_blank" rel="noopener noreferrer">↗ Open file</a>}
+          {safeHref(form.link) && <a className="btn" href={safeHref(form.link)} target="_blank" rel="noopener noreferrer">↗ Open file</a>}
           <span className="sp" />
           {!isNew && <button className="btn ghost danger" type="button" onClick={() => window.confirm(`Delete “${doc.title}”?`) && onDelete(doc)}>Delete</button>}
           <button className="btn primary" type="submit">{isNew ? "Add document" : "Save changes"}</button>
