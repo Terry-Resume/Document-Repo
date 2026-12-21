@@ -6,6 +6,31 @@ A library for design documents, policies and templates, with a consistent file n
 
 Built with React and Vite. All people, games and numbers are fictional.
 
+## The problem
+
+Studio documents end up as "Final v3 (2).docx" in five places. Nobody knows which version is current or who owns it.
+
+## Who it's for
+
+Leads who write design docs and policies, and new hires looking for them.
+
+## Key product decisions
+
+- **One naming rule, applied for you.** Every document gets a file name built from its game, department, category, short name and version, such as `EC_DSGN_REF_GDD_v05`, so sorting by name groups related work.
+- **Owners come from the roster.** Only current team members can be chosen as owners.
+- **Signed agreements file themselves.** When someone signs in People, the agreement lands here with no upload step.
+
+## What I left out
+
+- Document editing. Documents link to wherever the file lives.
+- Fine-grained permissions, which need real sign-in.
+
+## How I'd measure it
+
+- Share of documents that follow the naming rule.
+- Documents with no active owner.
+- Time for a new hire to find the policy they were asked to read.
+
 ## What it shares
 
 - Agreements signed in People are filed here
@@ -20,7 +45,24 @@ This is one of twelve apps for Lantern Row Games, a fictional studio. They are a
 
 Every repository carries the same `studio/` folder, so a change to it needs copying to the other eleven.
 
-The other apps: [Projects](https://terry-resume.github.io/PM-Tool/), [Calendar](https://terry-resume.github.io/Calendar-Scheduler/), [People](https://terry-resume.github.io/HR-Tool/), [Assistant](https://terry-resume.github.io/Executive-Assistant/), [Job search](https://terry-resume.github.io/Job-Agent/), [Video](https://terry-resume.github.io/Video-Editor/), [Social](https://terry-resume.github.io/Social-Media-Dash/), [Finance](https://terry-resume.github.io/burnrate-finance/), [Analytics](https://terry-resume.github.io/prism-analytics/), [AI quality](https://terry-resume.github.io/PRD/), [Legal](https://terry-resume.github.io/Legal-Agent/).
+The twelve apps, with the repository each one lives in:
+
+| App | Repository | What it does |
+| --- | --- | --- |
+| [Projects](https://terry-resume.github.io/PM-Tool/) | `PM-Tool` | Roadmap, Gantt, sprints, burndown and project health |
+| [Calendar](https://terry-resume.github.io/Calendar-Scheduler/) | `Calendar-Scheduler` | Meetings, availability and time-zone-aware booking |
+| **Documents** (this app) | `Document-Repo` | Design docs, policies and templates with a naming rule |
+| [People](https://terry-resume.github.io/HR-Tool/) | `HR-Tool` | Roster, hiring, onboarding, agreements and compliance |
+| [Assistant](https://terry-resume.github.io/Executive-Assistant/) | `Executive-Assistant` | Action items, and follow-ups pulled from meeting notes |
+| [Job search](https://terry-resume.github.io/Job-Agent/) | `Job-Agent` | The candidate side of hiring: openings scored against a profile |
+| [Video](https://terry-resume.github.io/Video-Editor/) | `Video-Editor` | Edit plans, clips and captions from a transcript |
+| [Social](https://terry-resume.github.io/Social-Media-Dash/) | `Social-Media-Dash` | Content pipeline, schedule and reach |
+| [Finance](https://terry-resume.github.io/burnrate-finance/) | `burnrate-finance` | Burn, runway, budget against actual, and what-if runway |
+| [Analytics](https://terry-resume.github.io/prism-analytics/) | `prism-analytics` | Self-serve charts and reports |
+| [AI quality](https://terry-resume.github.io/PRD/) | `PRD` | Tests and a ship gate for AI features |
+| [Legal](https://terry-resume.github.io/Legal-Agent/) | `Legal-Agent` | A wording checklist for studio agreements |
+
+Open any app and choose **How these apps connect** in the top bar for a three-step tour.
 
 ## Run it
 
